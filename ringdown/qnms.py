@@ -6,6 +6,11 @@ from . import indexing
 from .utils import docstring_parameter
 from .config import T_MSUN
 
+# Gaussian direct wave, mode index n = GDW_N: (A, B, C) for the strain from BayRNR (core.GDW["GDWstrain"]).
+# omega = A Re w_220 - i B gamma_220, envelope exp(-C s^2 / 2) with s = (t - t_peak) / M_f.
+GDW_N = -2
+GDW = (0.891, 1.627, 0.0071)
+
 
 def get_ftau(M, chi, n, l=2, m=2):  # noqa: E741
     """Get the frequency and damping time of a Kerr quasinormal mode.
@@ -69,7 +74,7 @@ class KerrMode(object):
     def compute_coefficients(mode, **kws):
         p, s, l, m, n = mode
         sgn = p if m == 0 else p * np.sign(m)
-        q = qnm.modes_cache(s, l, p * abs(m), n)
+        q = qnm.modes_cache(s, l, p * abs(m), 0 if n == GDW_N else n)
 
         # Only use spins pre-computed by qnm package
         chis = np.array(q.a)
@@ -102,6 +107,8 @@ class KerrMode(object):
 
         f = sgn * np.array([q(chi)[0].real for chi in chis]) / (2 * np.pi)
         g = np.array([abs(q(chi)[0].imag) for chi in chis])
+        if n == GDW_N:
+            f, g = GDW[0] * f, GDW[1] * g
 
         coeff_f = np.linalg.lstsq(M, f, rcond=None, **kws)[0]
         coeff_g = np.linalg.lstsq(M, g, rcond=None, **kws)[0]

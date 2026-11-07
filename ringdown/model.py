@@ -78,6 +78,8 @@ def rd_design_matrix(
     aligned=False,
     YpYc=None,
     single_polarization=False,
+    c=None,
+    tau0=0.0,
 ):
     """Construct the design matrix for a generic ringdown model.
 
@@ -220,6 +222,8 @@ def rd_design_matrix(
 
     # ct and st will have shape (nifo, nt, nmode)
     decay = jnp.exp(-gamma * ts)
+    if c is not None:  # GDW envelope; ts from the window start, tau0 = start - peak
+        decay = decay * jnp.exp(-jnp.reshape(c, (1, 1, nmode)) * (tau0 * ts + ts**2 / 2))
     ct = Ascales * decay * jnp.cos(2 * np.pi * f * ts)
     st = Ascales * decay * jnp.sin(2 * np.pi * f * ts)
 
@@ -402,6 +406,7 @@ def make_model(
     store_h_det: bool = False,
     store_h_det_mode: bool = False,
     amplitude_cutoff_fraction: float = 0.1,
+    t_peak_offset: float = 0.0,
 ):
     """
     Arguments
@@ -510,6 +515,8 @@ def make_model(
     """
 
     n_modes = modes if isinstance(modes, int) else len(modes)
+    gdw = (np.zeros(n_modes, bool) if isinstance(modes, int)
+           else np.array([mode[-1] == qnms.GDW_N for mode in modes]))
 
     # check arguments for free damped sinusoid fits
     if mode_ordering is not None:
@@ -736,6 +743,9 @@ def make_model(
                     "dg", dg_unit * (dg_high - dg_low) + dg_low
                 )
                 g = numpyro.deterministic("g", g_gr * jnp.exp(dg))
+        # GDW growth rate C / M_f^2 in 1/s^2 (zero for QNMs)
+        c = gdw * qnms.GDW[2] / (m * qnms.T_MSUN) ** 2 if gdw.any() else None
+
         # At this point the frequencies `f` and damping rates `g` of the
         # various modes should be established, and we can proceed with the
         # rest of the model.
@@ -772,6 +782,8 @@ def make_model(
                 aligned=swsh,
                 YpYc=YpYc,
                 single_polarization=single_polarization,
+                c=c,
+                tau0=t_peak_offset,
             )
 
             n_quad_n_modes = dms.shape[2]
@@ -924,6 +936,8 @@ def make_model(
                 aligned=swsh,
                 YpYc=YpYc,
                 single_polarization=single_polarization,
+                c=c,
+                tau0=t_peak_offset,
             )
             if swsh or single_polarization:
                 ax_unit = numpyro.sample(
