@@ -223,7 +223,7 @@ def rd_design_matrix(
     # ct and st will have shape (nifo, nt, nmode)
     decay = jnp.exp(-gamma * ts)
     if c is not None:  # GDW envelope; ts from the window start, tau0 = start - peak
-        decay = decay * jnp.exp(-jnp.reshape(c, (1, 1, nmode)) * (tau0 * ts + ts**2 / 2))
+        decay = decay * jnp.exp(-jnp.reshape(c, (1, 1, nmode)) * (tau0 * ts + ts**2 / 2)) # The most important line! This is the extra Guassian propagator term
     ct = Ascales * decay * jnp.cos(2 * np.pi * f * ts)
     st = Ascales * decay * jnp.sin(2 * np.pi * f * ts)
 
@@ -516,7 +516,7 @@ def make_model(
 
     n_modes = modes if isinstance(modes, int) else len(modes)
     gdw = (np.zeros(n_modes, bool) if isinstance(modes, int)
-           else np.array([mode[-1] == qnms.GDW_N for mode in modes]))
+           else np.array([mode[-1] == qnms.GDW_N for mode in modes])) # Determine which modes are GDW 'modes'
 
     # check arguments for free damped sinusoid fits
     if mode_ordering is not None:

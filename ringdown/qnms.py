@@ -6,10 +6,20 @@ from . import indexing
 from .utils import docstring_parameter
 from .config import T_MSUN
 
-# Gaussian direct wave, mode index n = GDW_N: (A, B, C) for the strain from BayRNR (core.GDW["GDWstrain"]).
+######################### GDW addition ######################################
+
+# Gaussian direct wave, mode index n = GDW_N: (A, B, C) for the strain calibrated on NR. 
 # omega = A Re w_220 - i B gamma_220, envelope exp(-C s^2 / 2) with s = (t - t_peak) / M_f.
+
 GDW_N = -2
-GDW = (0.891, 1.627, 0.0071)
+GDW = (0.891, 1.627, 0.0071) # these values are slightly different from 2610.25176 because we are calibrating only in the time domain & using fund mode not LR.
+# Recalibrated for remnant recovery with 220 + 221 + GDW, t0 = -20..0 M_f, peak-time error +-3 M
+# (direct_waves_modelling/1a_calibration_advanced.py; results/1a_calibration_advanced_v1.json). Not used: (B, C) are
+# degenerate in that calibration (overtone convergence test, figs/1a_convergence.png), and on GW250114 these values
+# were no better than the ones above (worse at t0 = -20 M).
+# GDW = (0.8949, 1.6827, 0.0053)
+
+##############################################################################
 
 
 def get_ftau(M, chi, n, l=2, m=2):  # noqa: E741
@@ -74,7 +84,7 @@ class KerrMode(object):
     def compute_coefficients(mode, **kws):
         p, s, l, m, n = mode
         sgn = p if m == 0 else p * np.sign(m)
-        q = qnm.modes_cache(s, l, p * abs(m), 0 if n == GDW_N else n)
+        q = qnm.modes_cache(s, l, p * abs(m), 0 if n == GDW_N else n) # Corrects for GDW mode index
 
         # Only use spins pre-computed by qnm package
         chis = np.array(q.a)
@@ -108,7 +118,7 @@ class KerrMode(object):
         f = sgn * np.array([q(chi)[0].real for chi in chis]) / (2 * np.pi)
         g = np.array([abs(q(chi)[0].imag) for chi in chis])
         if n == GDW_N:
-            f, g = GDW[0] * f, GDW[1] * g
+            f, g = GDW[0] * f, GDW[1] * g # Sscale the GDW frequency and damping time by the calibration factors 
 
         coeff_f = np.linalg.lstsq(M, f, rcond=None, **kws)[0]
         coeff_g = np.linalg.lstsq(M, g, rcond=None, **kws)[0]
