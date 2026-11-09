@@ -9,11 +9,13 @@ from .config import T_MSUN
 ######################### GDW addition ######################################
 
 # Gaussian direct wave (GDW), mode index n = GDW_N: the light-ring direct wave of arXiv:2610.25176 with a Gaussian
-# envelope about the strain peak,
-#     omega = alpha m Omega_LR - i beta lambda,    envelope exp(-gamma s^2 / 2),    s = (t - t_peak) / M_f,
-# with Omega_LR and lambda the angular velocity and Lyapunov exponent of the prograde light ring (light_ring below).
+# envelope about the strain peak. With s = (t - t_peak) / M_f, the term in the (l, m) mode is
+#     h_GDW(t) = A exp[-i alpha m Omega_LR s - beta lambda s - gamma s^2 / 2],
+# where m Omega_LR - i lambda is M_f times the prograde light-ring frequency (light_ring below): Omega_LR is the orbital
+# angular velocity and lambda the Lyapunov exponent. Equivalently, its instantaneous frequency drifts linearly in s,
+#     M_f omega(s) = alpha m Omega_LR - i (beta lambda + gamma s),
+# i.e. a damped sinusoid whose damping rate grows after the peak.
 # (alpha, beta, gamma) are calibrated on the (2,2) strain of the 114 non-precessing SXS runs of arXiv:2610.25176
-# (direct_waves_modelling/1_calibration.py); the same constants are in BayRNR (bayrnr.core.GDW).
 
 GDW_N = -2
 GDW = (0.8541, 0.7457, 0.00697)  # (alpha, beta, gamma)
