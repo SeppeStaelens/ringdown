@@ -8,11 +8,26 @@ from .config import T_MSUN
 
 ######################### GDW addition ######################################
 
-# Gaussian direct wave, mode index n = GDW_N: (A, B, C) for the strain calibrated on NR. 
-# omega = A Re w_220 - i B gamma_220, envelope exp(-C s^2 / 2) with s = (t - t_peak) / M_f.
+# Gaussian direct wave (GDW), mode index n = GDW_N: the light-ring direct wave of arXiv:2610.25176 with a Gaussian
+# envelope about the strain peak,
+#     omega = alpha m Omega_LR - i beta lambda,    envelope exp(-gamma s^2 / 2),    s = (t - t_peak) / M_f,
+# with Omega_LR and lambda the angular velocity and Lyapunov exponent of the prograde light ring (light_ring below).
+# (alpha, beta, gamma) are calibrated on the (2,2) strain of the 114 non-precessing SXS runs of arXiv:2610.25176
+# (direct_waves_modelling/1_calibration.py); the same constants are in BayRNR (bayrnr.core.GDW).
 
 GDW_N = -2
-GDW = (0.891, 1.627, 0.0071) # these values are slightly different from 2610.25176 because we are calibrating only in the time domain & using fund mode not LR.
+GDW = (0.8541, 0.7457, 0.00697)  # (alpha, beta, gamma)
+
+
+def light_ring(chi, m=2):
+    """M_f (m Omega_LR - i lambda) of the prograde equatorial photon orbit of a Kerr black hole with spin chi."""
+    a = np.asarray(chi, dtype=float)
+    r = 2 * (1 + np.cos((2 / 3) * np.arccos(-a)))  # photon-orbit radius
+    b = (-2 * a + r * np.sqrt(a**2 + r**2 - 2 * r)) / (r - 2)
+    delta = r**2 - 2 * r + a**2
+    rpp = 2 * a**2 - 2 * b**2 + 12 * r**2
+    dt_dsigma = (a**2 * r + 2 * a**2 - 2 * a * b + r**3) / (r * delta)
+    return m / (r**1.5 + a) - 1j * np.sqrt(rpp / (2 * r**4)) / dt_dsigma
 
 ##############################################################################
 
@@ -79,7 +94,7 @@ class KerrMode(object):
     def compute_coefficients(mode, **kws):
         p, s, l, m, n = mode
         sgn = p if m == 0 else p * np.sign(m)
-        q = qnm.modes_cache(s, l, p * abs(m), 0 if n == GDW_N else n) # Corrects for GDW mode index
+        q = qnm.modes_cache(s, l, p * abs(m), 0 if n == GDW_N else n)  # GDW: the 220 cache only supplies the spin grid
 
         # Only use spins pre-computed by qnm package
         chis = np.array(q.a)
@@ -112,8 +127,9 @@ class KerrMode(object):
 
         f = sgn * np.array([q(chi)[0].real for chi in chis]) / (2 * np.pi)
         g = np.array([abs(q(chi)[0].imag) for chi in chis])
-        if n == GDW_N:
-            f, g = GDW[0] * f, GDW[1] * g # Sscale the GDW frequency and damping time by the calibration factors 
+        if n == GDW_N:  # light ring: f = alpha |m| Omega_LR / 2 pi, g = beta lambda
+            w_lr = light_ring(chis, abs(m))
+            f, g = sgn * GDW[0] * w_lr.real / (2 * np.pi), GDW[1] * abs(w_lr.imag)
 
         coeff_f = np.linalg.lstsq(M, f, rcond=None, **kws)[0]
         coeff_g = np.linalg.lstsq(M, g, rcond=None, **kws)[0]
@@ -156,13 +172,18 @@ class KerrMode(object):
             f, g = [np.dot(coeff, v) for coeff in self.coefficients]
         else:
             p, s, l, m, n = self.index
-            q = qnm.modes_cache(s, l, p * abs(m), n)
+            if n == GDW_N:  # light ring: f = alpha |m| Omega_LR / 2 pi, g = beta lambda
+                w_lr = light_ring(chi, abs(m))
+                f = np.sign(m) * GDW[0] * w_lr.real / (2 * np.pi)
+                g = GDW[1] * abs(w_lr.imag)
+            else:
+                q = qnm.modes_cache(s, l, p * abs(m), n)
 
-            def omega(c):
-                return q(c)[0]
+                def omega(c):
+                    return q(c)[0]
 
-            f = np.sign(m) * np.vectorize(omega)(chi).real / (2 * np.pi)
-            g = abs(np.vectorize(omega)(chi).imag)
+                f = np.sign(m) * np.vectorize(omega)(chi).real / (2 * np.pi)
+                g = abs(np.vectorize(omega)(chi).imag)
         if m_msun is not None:
             f /= m_msun * T_MSUN
             g /= m_msun * T_MSUN

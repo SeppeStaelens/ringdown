@@ -223,7 +223,7 @@ def rd_design_matrix(
     # ct and st will have shape (nifo, nt, nmode)
     decay = jnp.exp(-gamma * ts)
     if c is not None:  # GDW envelope; ts from the window start, tau0 = start - peak
-        decay = decay * jnp.exp(-jnp.reshape(c, (1, 1, nmode)) * (tau0 * ts + ts**2 / 2)) # The most important line! This is the extra Guassian propagator term
+        decay = decay * jnp.exp(-jnp.reshape(c, (1, 1, nmode)) * (tau0 * ts + ts**2 / 2)) # the Gaussian envelope of the GDW
     ct = Ascales * decay * jnp.cos(2 * np.pi * f * ts)
     st = Ascales * decay * jnp.sin(2 * np.pi * f * ts)
 
@@ -743,7 +743,7 @@ def make_model(
                     "dg", dg_unit * (dg_high - dg_low) + dg_low
                 )
                 g = numpyro.deterministic("g", g_gr * jnp.exp(dg))
-        # GDW growth rate C / M_f^2 in 1/s^2 (zero for QNMs)
+        # GDW growth rate gamma / M_f^2 in 1/s^2 (zero for QNMs)
         c = gdw * qnms.GDW[2] / (m * qnms.T_MSUN) ** 2 if gdw.any() else None
 
         # At this point the frequencies `f` and damping rates `g` of the
