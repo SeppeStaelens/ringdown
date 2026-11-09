@@ -13,11 +13,6 @@ from .config import T_MSUN
 
 GDW_N = -2
 GDW = (0.891, 1.627, 0.0071) # these values are slightly different from 2610.25176 because we are calibrating only in the time domain & using fund mode not LR.
-# Recalibrated for remnant recovery with 220 + 221 + GDW, t0 = -20..0 M_f, peak-time error +-3 M
-# (direct_waves_modelling/1a_calibration_advanced.py; results/1a_calibration_advanced_v1.json). Not used: (B, C) are
-# degenerate in that calibration (overtone convergence test, figs/1a_convergence.png), and on GW250114 these values
-# were no better than the ones above (worse at t0 = -20 M).
-# GDW = (0.8949, 1.6827, 0.0053)
 
 ##############################################################################
 
