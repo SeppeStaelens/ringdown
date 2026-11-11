@@ -16,9 +16,10 @@ from .config import T_MSUN
 #     M_f omega(s) = alpha m Omega_LR - i (beta lambda + gamma s),
 # i.e. a damped sinusoid whose damping rate grows after the peak.
 # (alpha, beta, gamma) are calibrated on the (2,2) strain of the 114 non-precessing SXS runs of arXiv:2610.25176
+# (windows t0 = -15, -10, -5, 0 M_f from the strain peak, T = 15 M_f; direct_waves_modelling/0_calibration.py)
 
 GDW_N = -2
-GDW = (0.8541, 0.7457, 0.00697)  # (alpha, beta, gamma)
+GDW = (0.8584, 0.7328, 0.00778)  # (alpha, beta, gamma)
 
 
 def light_ring(chi, m=2):
