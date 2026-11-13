@@ -16,10 +16,13 @@ from .config import T_MSUN
 #     M_f omega(s) = alpha m Omega_LR - i (beta lambda + gamma s),
 # i.e. a damped sinusoid whose damping rate grows after the peak.
 # (alpha, beta, gamma) are calibrated on the (2,2) strain of the 114 non-precessing SXS runs of arXiv:2610.25176
-# (windows t0 = -15, -10, -5, 0 M_f from the strain peak, T = 15 M_f; direct_waves_modelling/0_calibration.py)
+# with (2,2,0), (2,2,1), their mirrors and (3,2,0) (windows starting at t0 = -15, -10, -5, 0 M_f from the strain peak,
+# T = 100 M_f), with each run weighted by p(chi_f) / p_catalog(chi_f) to map the catalog's remnant-spin distribution onto a
+# Gaussian of mean 0.69 (the equal-mass, non-spinning remnant) and width 0.1
+# (direct_waves_modelling/archive/13_spin_weighting.py)
 
 GDW_N = -2
-GDW = (0.8584, 0.7328, 0.00778)  # (alpha, beta, gamma)
+GDW = (0.8545, 0.6480, 0.00877)  # (alpha, beta, gamma)
 
 
 def light_ring(chi, m=2):
