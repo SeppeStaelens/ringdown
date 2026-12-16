@@ -4,6 +4,7 @@ for ringdown data.
 
 __all__ = ["make_model", "get_arviz", "rd_design_matrix"]
 
+import logging
 import numpy as np
 import jax.numpy as jnp
 import jax.scipy as jsp
@@ -407,6 +408,16 @@ def make_model(
     store_h_det_mode: bool = False,
     amplitude_cutoff_fraction: float = 0.1,
     t_peak_offset: float = 0.0,
+    m_fixed: float | None = None,
+    chi_fixed: float | None = None,
+    gdw_free: bool = False,
+    gdw_alpha_range: tuple[float, float] = (0.0, 3.0),
+    gdw_beta_range: tuple[float, float] = (0.0, 3.0),
+    gdw_gamma_range: tuple[float, float] = (0.0, 0.05),
+    gdw_alpha_shape: tuple[float, float] = (2.0, 2.0),
+    gdw_beta_shape: tuple[float, float] = (2.0, 2.0),
+    gdw_gamma_shape: tuple[float, float] = (2.0, 2.0),
+    free_fg: None | list[bool] = None,
 ):
     """
     Arguments
@@ -498,6 +509,47 @@ def make_model(
     store_h_det_mode : bool
         Whether to store the mode-by-mode detector-frame waveform in the model.
 
+    t_peak_offset : float
+        Start time of the analysis minus the strain peak time, t0 - t_peak,
+        in seconds (positive when starting after the peak). Used only by
+        Gaussian-direct-wave modes (n = qnms.GDW_N), whose envelope and
+        damping-rate drift are centred on t_peak.
+
+    m_fixed : float or None
+        If given, fix the remnant mass (solar masses) to this value instead of
+        sampling it; `m_min` and `m_max` are then ignored. Only for models
+        with a list of modes.
+
+    chi_fixed : float or None
+        If given, fix the remnant spin to this value instead of sampling it;
+        `chi_min` and `chi_max` are then ignored.
+
+    gdw_free : bool
+        If True, sample the constants (alpha, beta, gamma) of the Gaussian
+        direct wave (modes with n = qnms.GDW_N) instead of fixing them to
+        `qnms.GDW`. The functional form is kept: the GDW frequency is
+        alpha m Omega_LR(chi) / (2 pi M_f), its damping rate at the peak
+        beta lambda(chi) / M_f, and its damping-rate growth gamma / M_f^2.
+        Each constant has a scaled Beta prior on its range; the samples are
+        stored as `gdw_alpha`, `gdw_beta` and `gdw_gamma`.
+
+    free_fg : None or list[bool]
+        One flag per mode (list-of-modes models only). Flagged modes are
+        free damped sinusoids: their frequency and damping rate are sampled
+        as `f_free` ~ U(f_min, f_max) [Hz] and `g_free` ~ U(g_min, g_max)
+        [1/s] (scalar bounds) instead of following from (m, chi). The other
+        modes are unaffected; the flagged modes' labels are only names.
+
+    gdw_alpha_range, gdw_beta_range, gdw_gamma_range : tuple
+        Prior ranges (low, high) of alpha, beta and gamma when `gdw_free`.
+        A negative gamma makes the envelope grow as exp(|gamma| s^2 / 2)
+        across the analysis window, so its range should start at >= 0.
+        A zero-width range (v, v) fixes that constant to v.
+
+    gdw_alpha_shape, gdw_beta_shape, gdw_gamma_shape : tuple
+        Beta-distribution shape parameters (a, b) of the scaled priors when
+        `gdw_free`; (1, 1) is uniform, (2, 2) vanishes at the range edges.
+
     amplitude_cutoff_fraction : float
         Controls the smoothness of the amplitude cutoff when using
         `flat_amplitude_prior`. The cutoff is implemented using a smooth window
@@ -515,6 +567,12 @@ def make_model(
     """
 
     n_modes = modes if isinstance(modes, int) else len(modes)
+    if gdw_free and (isinstance(modes, int)
+                     or not any(mode[-1] == qnms.GDW_N for mode in modes)):
+        raise ValueError("gdw_free requires a GDW mode (n = qnms.GDW_N)")
+    if gdw_free and gdw_gamma_range[0] < 0:
+        logging.warning("gdw_gamma_range allows gamma < 0: the GDW envelope "
+                        "then grows without bound across the window")
     gdw = (np.zeros(n_modes, bool) if isinstance(modes, int)
            else np.array([mode[-1] == qnms.GDW_N for mode in modes])) # Determine which modes are GDW 'modes'
 
@@ -708,12 +766,54 @@ def make_model(
             fcoeffs = jnp.array(fcoeffs)
             gcoeffs = jnp.array(gcoeffs)
 
-            m = numpyro.sample("m", dist.Uniform(m_min, m_max))
-            chi = numpyro.sample("chi", dist.Uniform(chi_min, chi_max))
+            if m_fixed is None:
+                m = numpyro.sample("m", dist.Uniform(m_min, m_max))
+            else:
+                m = numpyro.deterministic("m", jnp.asarray(float(m_fixed)))
+            if chi_fixed is None:
+                chi = numpyro.sample("chi", dist.Uniform(chi_min, chi_max))
+            else:
+                chi = numpyro.deterministic("chi",
+                                            jnp.asarray(float(chi_fixed)))
 
             f0 = 1 / (m * qnms.T_MSUN)
             f_gr = f0 * chi_factors(chi, fcoeffs)
             g_gr = f0 * chi_factors(chi, gcoeffs)
+
+            if gdw_free:
+                # sample the GDW constants; the KerrMode coefficients encode
+                # the default (alpha0, beta0), so rescale f and g by the
+                # ratio, keeping the Omega_LR(chi) and lambda(chi) dependence
+                def scaled_beta(name, lims, shape):
+                    if lims[0] == lims[1]:      # zero-width range: fixed
+                        return numpyro.deterministic(
+                            name, jnp.asarray(float(lims[0])))
+                    u = numpyro.sample(f"{name}_unit", dist.Beta(*shape))
+                    return numpyro.deterministic(
+                        name, lims[0] + u * (lims[1] - lims[0]))
+
+                gdw_alpha = scaled_beta("gdw_alpha", gdw_alpha_range,
+                                        gdw_alpha_shape)
+                gdw_beta = scaled_beta("gdw_beta", gdw_beta_range,
+                                       gdw_beta_shape)
+                gdw_gamma = scaled_beta("gdw_gamma", gdw_gamma_range,
+                                        gdw_gamma_shape)
+                alpha0, beta0, _ = qnms.GDW
+                f_gr = f_gr * jnp.where(gdw, gdw_alpha / alpha0, 1.0)
+                g_gr = g_gr * jnp.where(gdw, gdw_beta / beta0, 1.0)
+
+            if free_fg is not None and any(free_fg):
+                # free damped sinusoids among Kerr modes: the flagged modes
+                # get flat priors on f in [f_min, f_max] and g in
+                # [g_min, g_max] (scalars, Hz and 1/s); their (l, m, n)
+                # label only names them
+                idx = np.flatnonzero(free_fg)
+                f_free = numpyro.sample("f_free", dist.Uniform(f_min, f_max),
+                                        sample_shape=(len(idx),))
+                g_free = numpyro.sample("g_free", dist.Uniform(g_min, g_max),
+                                        sample_shape=(len(idx),))
+                f_gr = f_gr.at[idx].set(f_free)
+                g_gr = g_gr.at[idx].set(g_free)
 
             if df_min is None or df_max is None:
                 f = numpyro.deterministic("f", f_gr)
@@ -744,7 +844,11 @@ def make_model(
                 )
                 g = numpyro.deterministic("g", g_gr * jnp.exp(dg))
         # GDW growth rate gamma / M_f^2 in 1/s^2 (zero for QNMs)
-        c = gdw * qnms.GDW[2] / (m * qnms.T_MSUN) ** 2 if gdw.any() else None
+        if gdw.any():
+            gamma_gdw = gdw_gamma if gdw_free else qnms.GDW[2]
+            c = gdw * gamma_gdw / (m * qnms.T_MSUN) ** 2
+        else:
+            c = None
 
         # At this point the frequencies `f` and damping rates `g` of the
         # various modes should be established, and we can proceed with the
