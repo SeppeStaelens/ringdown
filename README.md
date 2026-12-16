@@ -8,6 +8,30 @@
 
 Bayesian analysis of black hole ringdowns.  The original paper that inspired this code package is [Isi, et al. (2019)](https://arxiv.org/abs/1905.00869); a full description of the code and method can be found in [Isi & Farr (2021)](https://arxiv.org/abs/2107.05609).
 
+## Direct-wave extension (this fork, branch `dw`)
+
+This branch adds a *direct wave* (DW) to the ringdown model. It is used in *Black hole spectroscopy: beyond quasinormal modes* (TODO: reference). The tag `dw-paper-v1` is the version used for the paper.
+
+Usage: the DW is the mode with overtone index `n = -2` (`ringdown.qnms.GDW_N`). Because its envelope is centred on the strain peak, pass the start time relative to the peak:
+
+```python
+fit = ringdown.Fit(modes=[(1, -2, 2, 2, 0), (1, -2, 2, 2, ringdown.qnms.GDW_N)])
+...
+fit.update_model(t_peak_offset=t0 - t_peak)   # seconds
+```
+
+Optional extras, all off by default:
+
+- `update_model(gdw_free=True, ...)` samples $(\alpha, \beta, \gamma)$ instead of fixing them. A zero-width range fixes a single constant.
+- `update_model(m_fixed=..., chi_fixed=...)` fixes the remnant mass and/or spin.
+- `update_model(free_fg=[...])` turns flagged modes into free damped sinusoids alongside the Kerr and DW modes.
+
+Install this branch with
+
+```shell
+pip install "git+https://github.com/SeppeStaelens/ringdown.git@dw-paper-v1"
+```
+
 ## Installation
 
 Requires Python 3.12–3.14. Python 3.13 is recommended (`qnm` emits `SyntaxWarning`s on 3.14). Intel Macs are not supported (JAX no longer ships x86_64 macOS wheels).
