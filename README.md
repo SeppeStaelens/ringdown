@@ -10,7 +10,7 @@ Bayesian analysis of black hole ringdowns.  The original paper that inspired thi
 
 ## Direct-wave extension (this fork, branch `dw`)
 
-This branch adds a *direct wave* (DW) to the ringdown model. It is used in *Black hole spectroscopy: beyond quasinormal modes* (TODO: reference). The tag `dw-paper-v1` is the version used for the paper.
+This branch adds a *direct wave* (DW) to the ringdown model. It is used in *Black hole spectroscopy: beyond quasinormal modes* (Dyer, Moore & Staelens 2026, [arXiv:2612.31193](https://arxiv.org/abs/2612.31193)). The tag `dw-paper-v1` is the version used for the paper.
 
 Usage: the DW is the mode with overtone index `n = -2` (`ringdown.qnms.GDW_N`). Because its envelope is centred on the strain peak, pass the start time relative to the peak:
 
